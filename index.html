@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zero Sparse Slicer: STL to G-code in your browser</title>
+  <meta name="description" content="Drop in an STL, preview it on the build plate, and get G-code for your 3D printer. Runs entirely in your browser.">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/" } }
+  </script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">◢</span> Zero Sparse <b>Slicer</b></div>
+    <div class="tagline">STL in, G-code out. Nothing leaves your computer.</div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel">
+      <section class="step">
+        <h2><span class="num">1</span> Model</h2>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept=".stl" hidden>
+          <span class="drop-main">Drop an STL file here</span>
+          <span class="drop-sub">or click to choose one (up to 50 MB)</span>
+        </label>
+        <div id="modelInfo" class="info" hidden></div>
+        <div class="row tools" id="tools" hidden>
+          <button type="button" data-rot="x" title="Turn the model 90° around the X axis">Turn X 90°</button>
+          <button type="button" data-rot="y" title="Turn the model 90° around the Y axis">Turn Y 90°</button>
+          <button type="button" data-rot="reset" title="Back to how the file was">Reset</button>
+        </div>
+      </section>
+
+      <section class="step">
+        <h2><span class="num">2</span> Settings</h2>
+        <label class="field">Printer
+          <select id="printer"></select>
+        </label>
+        <label class="field">Filament
+          <select id="filament"></select>
+        </label>
+        <div class="grid2">
+          <label class="field">Nozzle °C <input type="number" id="nozzleTemp" min="170" max="260" step="1"></label>
+          <label class="field">Bed °C <input type="number" id="bedTemp" min="0" max="110" step="1"></label>
+        </div>
+        <div class="grid2">
+          <label class="field">Layer height
+            <select id="layerHeight">
+              <option value="0.12">0.12 mm (fine)</option>
+              <option value="0.16">0.16 mm</option>
+              <option value="0.2">0.20 mm (normal)</option>
+              <option value="0.28">0.28 mm (fast)</option>
+            </select>
+          </label>
+          <label class="field">Walls
+            <select id="walls">
+              <option value="2">2 lines</option>
+              <option value="3">3 lines</option>
+              <option value="4">4 lines</option>
+            </select>
+          </label>
+        </div>
+        <div class="grid2">
+          <label class="field">Infill % <input type="number" id="infill" min="0" max="100" step="5"></label>
+          <label class="field">Pattern
+            <select id="pattern">
+              <option value="grid">Grid</option>
+              <option value="triangles">Triangles</option>
+              <option value="hexagons">Hexagons</option>
+              <option value="gyroid">Gyroid</option>
+              <option value="concentric">Concentric</option>
+            </select>
+          </label>
+        </div>
+        <div class="grid2">
+          <label class="field">Bed adhesion
+            <select id="adhesion">
+              <option value="none">None</option>
+              <option value="skirt">Skirt</option>
+              <option value="brim">Brim</option>
+              <option value="raft">Raft</option>
+            </select>
+          </label>
+          <label class="field check"><input type="checkbox" id="supports"> Supports</label>
+        </div>
+        <details class="more">
+          <summary>More settings</summary>
+          <div class="grid2">
+            <label class="field">Wall speed mm/s <input type="number" id="perimeterSpeed" min="10" max="150" step="5"></label>
+            <label class="field">Infill speed mm/s <input type="number" id="infillSpeed" min="10" max="200" step="5"></label>
+            <label class="field">Travel speed mm/s <input type="number" id="travelSpeed" min="50" max="300" step="10"></label>
+            <label class="field">Retraction mm <input type="number" id="retraction" min="0" max="8" step="0.5"></label>
+            <label class="field">Fan % <input type="number" id="fan" min="0" max="100" step="5"></label>
+            <label class="field">Top/bottom mm <input type="number" id="skin" min="0.4" max="3" step="0.2"></label>
+          </div>
+          <button type="button" class="link" id="resetSettings">Restore default settings</button>
+        </details>
+      </section>
+
+      <section class="step">
+        <h2><span class="num">3</span> G-code</h2>
+        <button type="button" class="primary" id="slice" disabled>Slice</button>
+        <div id="status" class="status" role="status" aria-live="polite">Choose an STL file to start.</div>
+        <div id="result" hidden>
+          <dl id="stats" class="stats"></dl>
+          <button type="button" class="primary" id="download">Download G-code</button>
+        </div>
+        <p class="warn">Check the preview before you print and stay near the printer for the first layers. G-code from any slicer can damage a printer if the settings don't match it.</p>
+      </section>
+    </aside>
+
+    <section class="stage">
+      <div id="view" class="view" aria-label="3D view of the build plate"></div>
+      <div class="hud">
+        <label class="check"><input type="checkbox" id="showModel" checked> Model</label>
+        <label class="check"><input type="checkbox" id="showPaths" checked disabled> Toolpaths</label>
+        <label class="layers" id="layersBox" hidden>Layer <input type="range" id="layer" min="1" max="1" value="1"> <span id="layerNum">1</span></label>
+      </div>
+      <div class="legend" id="legend" hidden></div>
+      <div class="hint">Drag to turn · Right-drag to move · Scroll to zoom</div>
+    </section>
+  </main>
+
+  <footer class="credits">
+    Slicing by <a href="https://github.com/jgphilpott/polyslice" target="_blank" rel="noopener">Polyslice</a> by Jacob Philpott
+    (<a href="lib/LICENSE-polyslice.txt" target="_blank">MIT</a>) ·
+    3D by <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a>
+    (<a href="lib/LICENSE-three.txt" target="_blank">MIT</a>) ·
+    Hosted on <a href="https://zerosparse.com" target="_blank" rel="noopener">Zero Sparse</a>
+  </footer>
+</body>
+</html>
